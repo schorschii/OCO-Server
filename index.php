@@ -46,7 +46,10 @@
 				<a href="img/jobs.png" class="gallery"><img src="img/jobs.png" alt="OCO job list"></a>
 				<div>
 					<p>
-						The self hosted (on premise) approach and open source code base ensures transparency and digital sovereign operation without vendor lock-in. Use the power of Open Source and adaptability through open standards - clone the <a href="https://github.com/schorschii/oco-server">GitHub repo</a> and set up your own OCO server today or <a href="cloud.php">request a free trial</a> for a cloud-hosted instance.
+						As a free alternative to proprietary endpoint management solutions like Microsoft Intune, ManageEngine Endpoint Central and similar products, the self hosted (on premise) approach and open source code base ensures transparency and digital sovereign operation without vendor lock-in. Use the power of Open Source and adaptability through open standards - clone the <a href="https://github.com/schorschii/oco-server">GitHub repo</a> and set up your own OCO server today or <a href="cloud.php">request a free trial</a> for a cloud-hosted instance.
+					</p>
+					<p style='display:none'>
+						Unlike proprietary solutions such as Ivanti Endpoint Manager, Matrix42 or baramundi Management Suite, OCO allows you inspection of the source code and therefore full control over your infrastructure and data, without dependency on a single vendor's cloud.
 					</p>
 					<p>
 						Feedback and contributions and are highly appreciated - if you want to improve OCO, e.g. by translating into your native language, don't hesitate to create a pull request on the <a href="https://github.com/schorschii/oco-server">GitHub repo</a>.
