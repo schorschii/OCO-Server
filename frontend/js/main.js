@@ -178,7 +178,11 @@ const DIALOG_SIZE_AUTO      = 2;
 function newDialog() {
 	let dialogTemplate = document.getElementById('divDialogTemplate');
 	let dialogContainer = dialogTemplate.cloneNode(true);
-	dialogTemplate.parentNode.insertBefore(dialogContainer, dialogTemplate.nextSibling)
+	dialogContainer.removeAttribute('id');
+	// insert after the last existing dialog so that the new one is displayed on top
+	let existingDialogs = dialogTemplate.parentNode.querySelectorAll(':scope > .dialogContainer');
+	let lastDialog = existingDialogs[existingDialogs.length - 1];
+	lastDialog.parentNode.insertBefore(dialogContainer, lastDialog.nextSibling);
 	return dialogContainer;
 }
 function showDialog(title='', text='', controls=false, size=false, monospace=false, loading=false) {
@@ -1676,6 +1680,9 @@ function showDialogAssignManagedAppToGroup(ids) {
 		params.push({'key':'id[]', 'value':entry});
 	});
 	showDialogAjax(LANG['assign'], 'views/dialog/managed-app-assign.php?'+urlencodeArray(params), DIALOG_BUTTONS_NONE, DIALOG_SIZE_AUTO, function(dialogContainer){
+		dialogContainer.querySelectorAll('button[name=edit_app_config_table]')[0].addEventListener('click', (e)=>{
+			showDialogAppConfigTableEditor(dialogContainer.querySelectorAll('textarea[name=managed_app_config_json]')[0]);
+		});
 		dialogContainer.querySelectorAll('button[name=assign]')[0].addEventListener('click', (e)=>{
 			let txtIds = dialogContainer.querySelectorAll('input[name=ids]')[0];
 			let sltMobileDeviceGroup = dialogContainer.querySelectorAll('select[name=mobile_device_group_id]')[0];
@@ -1697,6 +1704,132 @@ function showDialogAssignManagedAppToGroup(ids) {
 				txtManagedAppConfig.value,
 				getSelectedCheckBoxValues('delegated_scopes[]', null, false, dialogContainer)
 			);
+		});
+	});
+}
+function showDialogAppConfigTableEditor(txtConfigJson, mode='dictionary') {
+	// mode "dictionary": JSON object with key-value pairs; mode "array": JSON array (values only)
+	const isArray = (mode == 'array');
+	// parse current JSON from text box
+	let config = isArray ? [] : {};
+	if(txtConfigJson.value.trim() !== '') {
+		try {
+			config = JSON.parse(txtConfigJson.value);
+		} catch(e) {
+			config = null;
+		}
+		if(config === null || typeof config !== 'object' || Array.isArray(config) !== isArray) {
+			emitMessage(LANG['invalid_input'], LANG['json_cannot_be_edited_as_table'], MESSAGE_TYPE_ERROR);
+			return;
+		}
+	}
+	showDialogAjax(LANG['config_editor'], 'views/dialog/managed-app-config-table.php?mode='+encodeURIComponent(mode), DIALOG_BUTTONS_NONE, DIALOG_SIZE_LARGE, function(dialogContainer){
+		let rowTemplate = dialogContainer.querySelectorAll('template.appConfigRowTemplate')[0];
+		let tbody = dialogContainer.querySelectorAll('tbody.appConfigRows')[0];
+		function addRow(key='', type='string', strValue='') {
+			let tr = rowTemplate.content.firstElementChild.cloneNode(true);
+			let txtKey = tr.querySelectorAll('input[name=key]')[0];
+			let sltType = tr.querySelectorAll('select[name=type]')[0];
+			let txtValue = tr.querySelectorAll('input[name=value]')[0];
+			let sltBoolean = tr.querySelectorAll('select[name=value_boolean]')[0];
+			let btnEditNested = tr.querySelectorAll('button[name=edit_nested]')[0];
+			let updateValueInput = function() {
+				let isBool = (sltType.value == 'boolean');
+				let isNested = (sltType.value == 'array' || sltType.value == 'dictionary');
+				txtValue.style.display = isBool ? 'none' : '';
+				sltBoolean.style.display = isBool ? '' : 'none';
+				btnEditNested.style.display = isNested ? '' : 'none';
+			};
+			if(txtKey) txtKey.value = key;
+			sltType.value = type;
+			if(type == 'boolean') sltBoolean.value = strValue;
+			else txtValue.value = strValue;
+			updateValueInput();
+			sltType.addEventListener('change', updateValueInput);
+			btnEditNested.addEventListener('click', function() {
+				showDialogAppConfigTableEditor(txtValue, sltType.value);
+			});
+			tr.querySelectorAll('button[name=remove_row]')[0].addEventListener('click', function() { tr.remove(); });
+			tbody.appendChild(tr);
+			return tr;
+		}
+		function focusRow(tr) {
+			tr.querySelectorAll('input[name=key], select[name=type]')[0].focus();
+		}
+		// fill table with current config
+		for(const [key, value] of Object.entries(config)) {
+			let type = 'dictionary';
+			let strValue = JSON.stringify(value);
+			if(typeof value === 'string') { type = 'string'; strValue = value; }
+			else if(typeof value === 'boolean') type = 'boolean';
+			else if(typeof value === 'number') type = Number.isInteger(value) ? 'integer' : 'real';
+			else if(Array.isArray(value)) type = 'array';
+			addRow(key, type, strValue);
+		}
+		if(Object.keys(config).length == 0) addRow();
+		focusRow(tbody.querySelectorAll('tr')[0]);
+
+		dialogContainer.querySelectorAll('button[name=add_row]')[0].addEventListener('click', function() {
+			focusRow(addRow());
+		});
+
+		// convert table back to JSON
+		dialogContainer.querySelectorAll('button[name=apply]')[0].addEventListener('click', function() {
+			let newConfig = isArray ? [] : {};
+			let error = null;
+			for(const tr of tbody.querySelectorAll('tr')) {
+				let txtKey = tr.querySelectorAll('input[name=key]')[0];
+				let type = tr.querySelectorAll('select[name=type]')[0].value;
+				let txtValue = tr.querySelectorAll('input[name=value]')[0];
+				let key = txtKey ? txtKey.value : '';
+				let strValue = txtValue.value;
+				let value = strValue;
+				// skip empty rows
+				if(isArray) {
+					if(strValue === '' && type != 'string' && type != 'boolean') continue;
+				} else {
+					if(key === '' && (strValue === '' || type == 'boolean')) continue;
+					if(key === '') {
+						error = [txtKey, LANG['invalid_input']]; break;
+					}
+					if(Object.prototype.hasOwnProperty.call(newConfig, key)) {
+						error = [txtKey, LANG['duplicate_key']+': '+key]; break;
+					}
+				}
+				if(type == 'boolean') {
+					value = (tr.querySelectorAll('select[name=value_boolean]')[0].value === 'true');
+				} else if(type == 'integer') {
+					if(!/^-?\d+$/.test(strValue.trim())) { error = [txtValue, LANG['invalid_input']]; break; }
+					value = parseInt(strValue, 10);
+				} else if(type == 'real') {
+					value = Number(strValue);
+					if(strValue.trim() === '' || !isFinite(value)) { error = [txtValue, LANG['invalid_input']]; break; }
+				} else if(type == 'array' || type == 'dictionary') {
+					try {
+						value = JSON.parse(strValue);
+					} catch(e) {
+						value = null;
+					}
+					if(value === null || typeof value !== 'object' || Array.isArray(value) !== (type == 'array')) {
+						error = [txtValue, LANG['invalid_input']]; break;
+					}
+				}
+				if(isArray) newConfig.push(value);
+				else newConfig[key] = value;
+			}
+			if(error) {
+				error[0].focus();
+				emitMessage(error[1], '', MESSAGE_TYPE_ERROR);
+				return;
+			}
+			if(txtConfigJson.tagName == 'TEXTAREA') {
+				// top level: pretty print, empty table clears the config
+				txtConfigJson.value = Object.keys(newConfig).length ? JSON.stringify(newConfig, null, 2) : '';
+			} else {
+				// nested value in parent table row
+				txtConfigJson.value = JSON.stringify(newConfig);
+			}
+			dialogContainer.close();
 		});
 	});
 }

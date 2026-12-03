@@ -70,8 +70,9 @@ try {
 	<?php } ?>
 	<tr>
 		<th><?php echo LANG('app_config_json'); ?></th>
-		<td>
+		<td class='fileinputwithbutton'>
 			<textarea name='managed_app_config_json' class='fullwidth' placeholder='<?php echo LANG('optional_hint'); ?>'></textarea>
+			<button name='edit_app_config_table' class='small' title='<?php echo LANG('edit_as_table'); ?>'><img src='img/list.dyn.svg'></button>
 		</td>
 	</tr>
 </table>
