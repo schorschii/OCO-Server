@@ -121,9 +121,19 @@ class AppleCommandController extends \MobileDeviceCommandControllerBase {
 		$changed = false;
 		// check if every assigned app is installed, otherwise create job
 		$installedApps = $this->db->selectAllMobileDeviceAppIdentifierByMobileDeviceId($md->id);
+		$deliveredConfigHashes = null; $commands = null;
 		foreach($this->getManagedAppsByMobileDeviceId($md->id) as $app) {
 			if($app->type != \Models\ManagedApp::TYPE_IOS) continue;
-			if(array_key_exists($app->identifier, $installedApps)) continue;
+			if(array_key_exists($app->identifier, $installedApps)) {
+				// app already installed - check if the managed app config needs to be updated
+				if($deliveredConfigHashes === null) {
+					$deliveredConfigHashes = $this->db->selectAllMobileDeviceManagedAppConfigHashByMobileDeviceId($md->id);
+					$commands = $this->db->selectAllMobileDeviceCommandByMobileDevice($md->id);
+				}
+				if($this->iosAppConfigUpdate($md, $app, $deliveredConfigHashes, $commands))
+					$changed = true;
+				continue;
+			}
 
 			// create install command
 			$flagRemoveOnMdmRemove = $app->remove_on_mdm_remove ? 1 : 0;
@@ -135,7 +145,7 @@ class AppleCommandController extends \MobileDeviceCommandControllerBase {
 				'Options' => [ 'PurchaseMethod' => ($app->vpp_amount ? 1 : 0) ],
 				'InstallAsManaged' => true,
 				'Attributes' => [ 'Removable' => boolval($app->removable) ],
-				'Configuration' => ($app->config && json_decode($app->config, true)) ? json_decode($app->config, true) : []
+				'Configuration' => self::decodeAppConfig($app->config)
 			]));
 			if($result) {
 				$changed = true;
@@ -155,6 +165,84 @@ class AppleCommandController extends \MobileDeviceCommandControllerBase {
 			}
 		}
 		return $changed;
+	}
+
+	private function iosAppConfigUpdate(\Models\MobileDevice $md, \Models\ManagedApp $app, array $deliveredConfigHashes, array $commands) {
+		$config = self::decodeAppConfig($app->config);
+		$hash = self::appConfigHash($config);
+		// no stored hash means: no config delivered yet (or app installed before this tracking existed)
+		if(($deliveredConfigHashes[$app->id] ?? self::appConfigHash([])) === $hash) return false;
+
+		$setting = [
+			'Item' => 'ApplicationConfiguration',
+			'Identifier' => $app->identifier,
+		];
+		// omitting the Configuration key removes the current config from the app
+		if($config) $setting['Configuration'] = $config;
+		$parameter = json_encode([
+			'RequestType' => 'Settings',
+			'Settings' => [ $setting ]
+		]);
+
+		// do not create the same command again if the latest config command for this app
+		// already finished without the config being stored as delivered (e.g. app is not managed),
+		// otherwise a new failing command would be created on every sync
+		$latestCommand = null;
+		foreach($commands as $mdc) {
+			if($mdc->name !== 'Settings') continue;
+			$p = json_decode($mdc->parameter, true);
+			if(($p['Settings'][0]['Item'] ?? null) !== 'ApplicationConfiguration'
+			|| ($p['Settings'][0]['Identifier'] ?? null) !== $app->identifier) continue;
+			if(!$latestCommand || $mdc->id > $latestCommand->id) $latestCommand = $mdc;
+		}
+		if($latestCommand && $latestCommand->parameter === $parameter
+		&& ($latestCommand->state == \Models\MobileDeviceCommand::STATE_SUCCESS
+			|| $latestCommand->state == \Models\MobileDeviceCommand::STATE_FAILED)) {
+			return false;
+		}
+
+		$result = $this->db->insertMobileDeviceCommand($md->id, 'Settings', $parameter);
+		if($result && !is_numeric($result)) {
+			echo('Created command for updating config of app '.$app->identifier.' on device '.$md->id."\n");
+			return true;
+		}
+		return false;
+	}
+
+	// called when the device acknowledged an InstallApplication or Settings command:
+	// remember which managed app config was delivered to the device
+	function storeDeliveredAppConfig(\Models\MobileDevice $md, array $parameter, array $response) {
+		$rt = $parameter['RequestType'] ?? '';
+		$iosApps = $this->db->selectAllManagedAppByType(\Models\ManagedApp::TYPE_IOS);
+		if($rt === 'InstallApplication') {
+			foreach($iosApps as $app) {
+				if(strval($app->store_id) !== strval($parameter['iTunesStoreID'] ?? '')) continue;
+				$this->db->insertOrUpdateMobileDeviceManagedAppConfigHash(
+					$md->id, $app->id, self::appConfigHash($parameter['Configuration'] ?? [])
+				);
+			}
+		} elseif($rt === 'Settings') {
+			foreach($parameter['Settings'] ?? [] as $i => $setting) {
+				if(($setting['Item'] ?? '') !== 'ApplicationConfiguration') continue;
+				// check the per-item status, the overall command may be acknowledged although an item failed
+				$itemStatus = $response['Settings'][$i]['Status'] ?? 'Acknowledged';
+				if($itemStatus !== 'Acknowledged') continue;
+				foreach($iosApps as $app) {
+					if($app->identifier !== ($setting['Identifier'] ?? null)) continue;
+					$this->db->insertOrUpdateMobileDeviceManagedAppConfigHash(
+						$md->id, $app->id, self::appConfigHash($setting['Configuration'] ?? [])
+					);
+				}
+			}
+		}
+	}
+
+	static function decodeAppConfig($config) {
+		$decoded = $config ? json_decode($config, true) : null;
+		return is_array($decoded) ? $decoded : [];
+	}
+	static function appConfigHash(array $config) {
+		return hash('sha256', $config ? json_encode($config) : '');
 	}
 
 	private function iosInventoryJobs(\Models\MobileDevice $md, bool $force) {

@@ -475,6 +475,30 @@ class DatabaseController {
 		if($this->stmt->rowCount() != 1) return false;
 		return true;
 	}
+	public function selectAllMobileDeviceManagedAppConfigHashByMobileDeviceId($mobile_device_id) {
+		$hashes = [];
+		$this->stmt = $this->dbh->prepare(
+			'SELECT managed_app_id, config_hash FROM mobile_device_managed_app_config WHERE mobile_device_id = :mobile_device_id'
+		);
+		$this->stmt->execute([':mobile_device_id' => $mobile_device_id]);
+		foreach($this->stmt->fetchAll() as $row) {
+			$hashes[$row['managed_app_id']] = $row['config_hash'];
+		}
+		return $hashes;
+	}
+	public function insertOrUpdateMobileDeviceManagedAppConfigHash($mobile_device_id, $managed_app_id, $config_hash) {
+		$this->stmt = $this->dbh->prepare(
+			'INSERT INTO mobile_device_managed_app_config (mobile_device_id, managed_app_id, config_hash)
+			VALUES (:mobile_device_id, :managed_app_id, :config_hash)
+			ON DUPLICATE KEY UPDATE config_hash = :config_hash2'
+		);
+		return $this->stmt->execute([
+			':mobile_device_id' => $mobile_device_id,
+			':managed_app_id' => $managed_app_id,
+			':config_hash' => $config_hash,
+			':config_hash2' => $config_hash,
+		]);
+	}
 	public function deleteManagedApp($id) {
 		$this->stmt = $this->dbh->prepare(
 			'DELETE FROM managed_app WHERE id = :id'
