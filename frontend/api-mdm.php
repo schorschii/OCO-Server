@@ -349,6 +349,10 @@ if($path === '/profile') {
 
 			// store device info
 			if($state === Models\MobileDeviceCommand::STATE_SUCCESS) {
+				if($rt === 'InstallApplication' || $rt === 'Settings') {
+					$apple = new Apple\AppleCommandController($db);
+					$apple->storeDeliveredAppConfig($md, json_decode($mdc->parameter, true), $request);
+				}
 				if($rt === 'DeviceInformation') {
 					$prefix = 'iOS';
 					if(strpos($request['QueryResponses']['ProductName']??'', 'MacBook') !== false)
