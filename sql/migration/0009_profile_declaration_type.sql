@@ -1,0 +1,3 @@
+-- 1.2.1
+
+ALTER TABLE `profile` ADD COLUMN IF NOT EXISTS `declaration_type` TEXT NULL DEFAULT NULL AFTER `name`;

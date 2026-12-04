@@ -1067,7 +1067,7 @@ CREATE TABLE `policy_definition_group` (
   `parent_policy_definition_group_id` INT NULL DEFAULT NULL,
   `name` text NOT NULL,
   `display_name` text NOT NULL,
-  `description` text NOT NULL,
+  `description` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   CONSTRAINT `fk_parent_policy_definition_group` FOREIGN KEY (`parent_policy_definition_group_id`) REFERENCES `policy_definition_group`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
