@@ -199,7 +199,7 @@ try {
 	</tr>
 </table>
 
-<div class='controls right'>
+<div class='controls right stickyBottom'>
 	<button class='dialogClose'><img src='img/close.dyn.svg'>&nbsp;<?php echo LANG('close'); ?></button>
 	<?php echo Html::progressBar(0, 'prgPackageUpload', 'prgPackageUploadText', 'hidden big'); ?>
 	<button class='primary' name='edit'><img src='img/send.white.svg'>&nbsp;<?php echo LANG('change'); ?></button>

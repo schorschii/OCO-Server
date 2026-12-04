@@ -722,6 +722,15 @@ tfoot .controls {
 	top: -20px;
 	z-index: 1;
 }
+.dialogContainer .dialogBox .controls.stickyBottom {
+	/* keep dialog buttons visible at the bottom while the dialog content scrolls */
+	position: sticky;
+	bottom: 0px;
+	z-index: 1;
+	margin-top: 0px;
+	padding-top: 16px;
+	background-color: white;
+}
 .fillwidth {
 	flex-grow: 1;
 }
@@ -1793,6 +1802,9 @@ ul.subtree button.expander {
 	#explorer-tree, #login-form, .dialogContainer .dialogBox, #header #search-results {
 		background-color: #161b22;
 		border-color: rgba(255,255,255,0.1);
+	}
+	.dialogContainer .dialogBox .controls.stickyBottom {
+		background-color: #161b22;
 	}
 	.gallery > .item {
 		background-color: #161b22;

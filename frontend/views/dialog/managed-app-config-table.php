@@ -46,23 +46,27 @@ $valueTypes = [
 	</tr>
 </template>
 
-<table class='fullwidth aligned'>
-	<thead>
-		<tr>
-			<?php if(!$isArray) { ?>
-			<th style='width:35%'><?php echo LANG('key'); ?></th>
-			<?php } ?>
-			<th style='width:20%'><?php echo LANG('value_type'); ?></th>
-			<th><?php echo LANG('value'); ?></th>
-			<th style='width:1%'></th>
-		</tr>
-	</thead>
-	<tbody class='appConfigRows'>
-	</tbody>
-</table>
-<button name='add_row' class='small'><img src='img/add.dyn.svg'>&nbsp;<?php echo LANG('add'); ?></button>
+<div class='dialogStretch'>
+	<div style='overflow-y:auto'>
+		<table class='fullwidth aligned'>
+			<thead>
+				<tr>
+					<?php if(!$isArray) { ?>
+					<th style='width:35%'><?php echo LANG('key'); ?></th>
+					<?php } ?>
+					<th style='width:20%'><?php echo LANG('value_type'); ?></th>
+					<th><?php echo LANG('value'); ?></th>
+					<th style='width:1%'></th>
+				</tr>
+			</thead>
+			<tbody class='appConfigRows'>
+			</tbody>
+		</table>
+		<button name='add_row' class='small'><img src='img/add.dyn.svg'>&nbsp;<?php echo LANG('add'); ?></button>
+	</div>
 
-<div class='controls right'>
-	<button class='dialogClose'><img src='img/close.dyn.svg'>&nbsp;<?php echo LANG('close'); ?></button>
-	<button class='primary' name='apply'><img src='img/send.white.svg'>&nbsp;<?php echo LANG('apply'); ?></button>
+	<div class='controls right'>
+		<button class='dialogClose'><img src='img/close.dyn.svg'>&nbsp;<?php echo LANG('close'); ?></button>
+		<button class='primary' name='apply'><img src='img/send.white.svg'>&nbsp;<?php echo LANG('apply'); ?></button>
+	</div>
 </div>
