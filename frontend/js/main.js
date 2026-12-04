@@ -1673,13 +1673,15 @@ function assignProfileToGroup(dialogContainer, profileId, groupId) {
 		setInputsDisabled(dialogContainer, false);
 	});
 }
-function showDialogAssignManagedAppToGroup(ids) {
+function showDialogAssignManagedAppToGroup(ids, editGroupId=null) {
+	// editGroupId given: edit the existing assignment of ids[0] to this group
 	if(!ids) return;
 	var params = [];
 	ids.forEach(function(entry) {
 		params.push({'key':'id[]', 'value':entry});
 	});
-	showDialogAjax(LANG['assign'], 'views/dialog/managed-app-assign.php?'+urlencodeArray(params), DIALOG_BUTTONS_NONE, DIALOG_SIZE_AUTO, function(dialogContainer){
+	if(editGroupId) params.push({'key':'mobile_device_group_id', 'value':editGroupId});
+	showDialogAjax(editGroupId ? LANG['edit'] : LANG['assign'], 'views/dialog/managed-app-assign.php?'+urlencodeArray(params), DIALOG_BUTTONS_NONE, DIALOG_SIZE_AUTO, function(dialogContainer){
 		dialogContainer.querySelectorAll('button[name=edit_app_config_table]')[0].addEventListener('click', (e)=>{
 			showDialogAppConfigTableEditor(dialogContainer.querySelectorAll('textarea[name=managed_app_config_json]')[0]);
 		});
@@ -1692,10 +1694,11 @@ function showDialogAssignManagedAppToGroup(ids) {
 			let sltInstallType = dialogContainer.querySelectorAll('select[name=install_type]')[0];
 			let sltManagedAppConfig = dialogContainer.querySelectorAll('select[name=managed_app_config_id]')[0];
 			let txtManagedAppConfig = dialogContainer.querySelectorAll('textarea[name=managed_app_config_json]')[0];
-			assignManagedAppToGroup(
+			let txtEditGroupId = dialogContainer.querySelectorAll('input[name=edit_mobile_device_group_id]')[0];
+			(txtEditGroupId ? editManagedAppAssignment : assignManagedAppToGroup)(
 				dialogContainer,
 				txtIds.value,
-				getSelectedSelectBoxValues(sltMobileDeviceGroup, true),
+				txtEditGroupId ? txtEditGroupId.value : getSelectedSelectBoxValues(sltMobileDeviceGroup, true),
 				typeof chkRemovable !== 'undefined' && chkRemovable.checked ? 1 : 0,
 				typeof chkDisableCloudBackup !== 'undefined' && chkDisableCloudBackup.checked ? 1 : 0,
 				typeof chkRemoveOnMdmRemove !== 'undefined' && chkRemoveOnMdmRemove.checked ? 1 : 0,
@@ -1855,6 +1858,27 @@ function assignManagedAppToGroup(dialogContainer, managedAppId, groupId, removab
 	ajaxRequestPost('ajax-handler/mobile-devices.php', urlencodeArray(params), null, function() {
 		dialogContainer.close(); refreshContent();
 		emitMessage(LANG['apps_assigned'], '', MESSAGE_TYPE_SUCCESS);
+	}, function() {
+		setInputsDisabled(dialogContainer, false);
+	});
+}
+function editManagedAppAssignment(dialogContainer, managedAppId, groupId, removable, disableCloudBackup, removeOnMdmRemove, installType, configId, config, delegatedScopes) {
+	var params = [];
+	params.push({'key':'edit_group_id', 'value':groupId});
+	params.push({'key':'edit_group_managed_app_id', 'value':managedAppId});
+	params.push({'key':'removable', 'value':removable});
+	params.push({'key':'disable_cloud_backup', 'value':disableCloudBackup});
+	params.push({'key':'remove_on_mdm_remove', 'value':removeOnMdmRemove});
+	params.push({'key':'install_type', 'value':installType});
+	params.push({'key':'config_id', 'value':configId});
+	params.push({'key':'config', 'value':config});
+	delegatedScopes.forEach(function(entry) {
+		params.push({'key':'delegated_scopes[]', 'value':entry});
+	});
+	setInputsDisabled(dialogContainer, true);
+	ajaxRequestPost('ajax-handler/mobile-devices.php', urlencodeArray(params), null, function() {
+		dialogContainer.close(); refreshContent();
+		emitMessage(LANG['saved'], '', MESSAGE_TYPE_SUCCESS);
 	}, function() {
 		setInputsDisabled(dialogContainer, false);
 	});
@@ -3810,6 +3834,10 @@ function removeProfileFromGroup(dialogContainer, ids, groupId) {
 }
 function showDialogAssignedManagedAppInfo(groupId, managedAppId) {
 	showDialogAjax(LANG['managed_app'], 'views/dialog/mobile-device-assigned-managed-app-info.php?mobile_device_group_id='+encodeURIComponent(groupId)+'&managed_app_id='+encodeURIComponent(managedAppId), DIALOG_BUTTONS_CLOSE, DIALOG_SIZE_AUTO, function(dialogContainer){
+		dialogContainer.querySelectorAll('button[name=edit]')[0].addEventListener('click', (e)=>{
+			dialogContainer.close();
+			showDialogAssignManagedAppToGroup([managedAppId], groupId);
+		});
 		dialogContainer.querySelectorAll('button[name=remove]')[0].addEventListener('click', (e)=>{
 			removeManagedAppFromGroup(dialogContainer, [managedAppId], groupId);
 		});

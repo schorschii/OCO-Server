@@ -274,17 +274,7 @@ class CoreLogic {
 		$this->checkPermission($ma, PermissionManager::METHOD_DEPLOY);
 		$this->checkPermission($mdGroup, PermissionManager::METHOD_WRITE);
 
-		if(empty($configId)) {
-			$configId = null;
-		}
-		if(empty($config)) {
-			$config = null;
-		} else {
-			$decoded = json_decode($config, true);
-			if(!$decoded || !is_array($decoded))
-				throw new InvalidArgumentException('Invalid JSON config');
-		}
-
+		list($configId, $config) = self::normalizeManagedAppConfig($configId, $config);
 		$strDelegatedScopes = implode("\n", $delegatedScopes);
 
 		$this->db->insertMobileDeviceGroupManagedApp($mdGroup->id, $ma->id, $removable, $disableCloudBackup, $removeOnMdmRemove, $installType, $configId, $config, $strDelegatedScopes);
@@ -302,6 +292,55 @@ class CoreLogic {
 
 		$mdcc = new MobileDeviceCommandController($this->db);
 		$mdcc->syncAppsProfiles();
+	}
+	public function editManagedAppAssignment($maId, $groupId, $removable, $disableCloudBackup, $removeOnMdmRemove, $installType, $configId, $config, array $delegatedScopes) {
+		$ma = $this->db->selectManagedApp($maId);
+		if(empty($ma)) throw new NotFoundException();
+		$mdGroup = $this->db->selectMobileDeviceGroup($groupId);
+		if(empty($mdGroup)) throw new NotFoundException();
+		$this->checkPermission($ma, PermissionManager::METHOD_DEPLOY);
+		$this->checkPermission($mdGroup, PermissionManager::METHOD_WRITE);
+
+		// ensure the assignment exists
+		$assigned = false;
+		foreach($this->db->selectAllManagedAppByMobileDeviceGroupId($mdGroup->id) as $a) {
+			if($a->id == $ma->id) $assigned = true;
+		}
+		if(!$assigned) throw new NotFoundException();
+
+		list($configId, $config) = self::normalizeManagedAppConfig($configId, $config);
+		$strDelegatedScopes = implode("\n", $delegatedScopes);
+
+		if(!$this->db->updateMobileDeviceGroupManagedApp($mdGroup->id, $ma->id, $removable, $disableCloudBackup, $removeOnMdmRemove, $installType, $configId, $config, $strDelegatedScopes))
+			throw new Exception(LANG('unknown_error'));
+		$this->db->insertLogEntry(Models\Log::LEVEL_INFO, $this->su->username, $ma->id, 'oco.managed_app.assignment_update', [
+			'mobile_device_group_id'=>$mdGroup->id,
+			'managed_app_id'=>$maId,
+			'removable'=>$removable,
+			'disable_cloud_backup'=>$disableCloudBackup,
+			'removeOnMdmRemove'=>$removeOnMdmRemove,
+			'install_type'=>$installType,
+			'config_id'=>$configId,
+			'config'=>$config,
+			'delegatedScopes'=>$strDelegatedScopes,
+		]);
+
+		// pushes config changes to devices (Android: policy update, iOS: Settings command)
+		$mdcc = new MobileDeviceCommandController($this->db);
+		$mdcc->syncAppsProfiles();
+	}
+	private static function normalizeManagedAppConfig($configId, $config) {
+		if(empty($configId)) {
+			$configId = null;
+		}
+		if(empty($config)) {
+			$config = null;
+		} else {
+			$decoded = json_decode($config, true);
+			if(!$decoded || !is_array($decoded))
+				throw new InvalidArgumentException('Invalid JSON config');
+		}
+		return [$configId, $config];
 	}
 	public function removeManagedAppFromMobileDeviceGroup($maId, $groupId) {
 		$mdcc = new MobileDeviceCommandController($this->db);
