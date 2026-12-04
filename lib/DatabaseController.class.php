@@ -467,6 +467,24 @@ class DatabaseController {
 		]);
 		return $this->dbh->lastInsertId();
 	}
+	public function updateMobileDeviceGroupManagedApp($mobile_device_group_id, $managed_app_id, $removable, $disable_cloud_backup, $remove_on_mdm_remove, $install_type, $config_id, $config, $delegated_scopes) {
+		$this->stmt = $this->dbh->prepare(
+			'UPDATE mobile_device_group_managed_app SET removable = :removable, disable_cloud_backup = :disable_cloud_backup, remove_on_mdm_remove = :remove_on_mdm_remove,
+			install_type = :install_type, config_id = :config_id, config = :config, delegated_scopes = :delegated_scopes
+			WHERE mobile_device_group_id = :mobile_device_group_id AND managed_app_id = :managed_app_id'
+		);
+		return $this->stmt->execute([
+			':mobile_device_group_id' => $mobile_device_group_id,
+			':managed_app_id' => $managed_app_id,
+			':removable' => $removable,
+			':disable_cloud_backup' => $disable_cloud_backup,
+			':remove_on_mdm_remove' => $remove_on_mdm_remove,
+			':install_type' => $install_type,
+			':config_id' => $config_id,
+			':config' => $config,
+			':delegated_scopes' => $delegated_scopes,
+		]);
+	}
 	public function deleteMobileDeviceGroupManagedApp($mobile_device_group_id, $managed_app_id) {
 		$this->stmt = $this->dbh->prepare(
 			'DELETE FROM mobile_device_group_managed_app WHERE mobile_device_group_id = :mobile_device_group_id AND managed_app_id = :managed_app_id'

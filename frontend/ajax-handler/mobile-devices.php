@@ -275,6 +275,19 @@ try {
 		die();
 	}
 
+	if(!empty($_POST['edit_group_id']) && !empty($_POST['edit_group_managed_app_id'])) {
+		$cl->editManagedAppAssignment($_POST['edit_group_managed_app_id'], $_POST['edit_group_id'],
+			($_POST['removable']??1) ? 1 : 0,
+			($_POST['disable_cloud_backup']??0) ? 1 : 0,
+			($_POST['remove_on_mdm_remove']??1) ? 1 : 0,
+			empty($_POST['install_type']) ? null : $_POST['install_type'],
+			$_POST['config_id'] ?? null,
+			$_POST['config'] ?? null,
+			$_POST['delegated_scopes'] ?? [],
+		);
+		die();
+	}
+
 	if(isset($_POST['remove_from_group_id']) && is_array($_POST['remove_from_group_id'])
 	&& isset($_POST['remove_from_group_managed_app_id']) && is_array($_POST['remove_from_group_managed_app_id'])) {
 		foreach($_POST['remove_from_group_managed_app_id'] as $pid) {

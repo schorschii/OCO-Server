@@ -92,5 +92,6 @@ try {
 </table>
 
 <div class='controls right'>
+	<button name='edit'><img src='img/edit.dyn.svg'>&nbsp;<?php echo LANG('edit'); ?></button>
 	<button name='remove'><img src='img/remove.dyn.svg'>&nbsp;<?php echo LANG('remove_assignment'); ?></button>
 </div>
