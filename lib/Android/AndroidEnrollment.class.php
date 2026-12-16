@@ -137,13 +137,17 @@ class AndroidEnrollment {
 	}
 
 	function generateSignupUrl() {
+		// one-time state value binding the Google callback to this signup URL (CSRF protection)
+		$state = bin2hex(random_bytes(32));
+		$callbackUrl = $this->getMdmApiUrl().'?'.http_build_query(['state' => $state]);
 		$response = $this->apiCall('POST', self::ANDROID_MANAGEMENT_API_URL.'/signupUrls', json_encode([
 			'projectId' => $this->getOAuthCredentials()['project_id'],
-			'callbackUrl' => $this->getMdmApiUrl(),
+			'callbackUrl' => $callbackUrl,
 			#'adminEmail' => 'mdm@example.com',
 		]));
 		if(empty($response['name']) || empty($response['url']))
 			throw new \RuntimeException('Unexpected server response: '.json_encode($response));
+		$response['state'] = $state;
 		$this->db->insertOrUpdateSettingByKey('google-signup-url', json_encode($response));
 	}
 	function getSignupUrl() {
@@ -161,10 +165,14 @@ class AndroidEnrollment {
 		if(!$data) throw new \RuntimeException('No comapny name set');
 		return $data;
 	}
-	function createEnterprise(string $enterpriseToken) {
+	function createEnterprise(string $enterpriseToken, string $state) {
+		$signupUrl = $this->getSignupUrl();
+		if(empty($signupUrl['state']) || !is_string($signupUrl['state'])
+		|| !hash_equals($signupUrl['state'], $state))
+			throw new \InvalidRequestException('Invalid or expired signup state, please generate a new signup URL');
 		$response = $this->apiCall('POST', self::ANDROID_MANAGEMENT_API_URL.'/enterprises?'.http_build_query([
 			'projectId' => $this->getOAuthCredentials()['project_id'],
-			'signupUrlName' => $this->getSignupUrl()['name'],
+			'signupUrlName' => $signupUrl['name'],
 			'enterpriseToken' => $enterpriseToken
 		]), json_encode([
 			'enterpriseDisplayName' => $this->getCompanyName(),

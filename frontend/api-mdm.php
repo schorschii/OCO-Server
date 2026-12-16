@@ -430,16 +430,25 @@ if($path === '/profile') {
 
 } elseif(!empty($_GET['enterpriseToken'])) {
 
-	$enterprise = null;
-	$ae = new Android\AndroidEnrollment($db);
-	try {
-		$enterprise = $ae->getEnterprise();
-	} catch(RuntimeException $e) {}
-	if(!$enterprise) {
-		$ae->createEnterprise($_GET['enterpriseToken']);
-		header('Location: index.php?view=settings-mdm');
-		die();
-	} else echo 'Enterprise already set!';
+	// Google redirects the admin's browser here after Android Enterprise signup.
+	// This endpoint is unauthenticated and the SameSite=Strict session cookie is
+	// not sent on this cross-site redirect chain: never act on the token here.
+	// Instead, start a new same-site navigation (not an HTTP redirect, which would
+	// still belong to the cross-site chain) to the authenticated settings view,
+	// which verifies session, permission and signup state before binding.
+	$target = 'index.php?'.http_build_query([
+		'view' => 'settings-mdm',
+		'enterpriseToken' => (string)$_GET['enterpriseToken'],
+		'state' => (string)($_GET['state'] ?? ''),
+	]);
+	header('Content-Type: text/html; charset=utf-8');
+	header('Referrer-Policy: no-referrer');
+	header('Cache-Control: no-store');
+	echo "<!DOCTYPE html><html><head><meta charset='utf-8'></head><body>"
+		."<script>location.replace(".json_encode($target).");</script>"
+		."<a href='".htmlspecialchars($target, ENT_QUOTES)."'>Continue</a>"
+		."</body></html>";
+	die();
 
 
 } else {

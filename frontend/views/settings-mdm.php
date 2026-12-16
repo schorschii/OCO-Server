@@ -38,6 +38,25 @@ try {
 		}
 	}
 
+	// finish Android Enterprise signup (Google callback, forwarded by api-mdm.php)
+	if(!empty($_GET['enterpriseToken']) && is_string($_GET['enterpriseToken'])) {
+		$hasEnterprise = true;
+		try {
+			$ae->getEnterprise();
+		} catch(RuntimeException $e) {
+			$hasEnterprise = false;
+		}
+		if(!$hasEnterprise) {
+			try {
+				$ae->createEnterprise($_GET['enterpriseToken'], is_string($_GET['state'] ?? null) ? $_GET['state'] : '');
+			} catch(InvalidRequestException $e) {
+				throw $e;
+			} catch(Exception $e) {
+				throw new InvalidRequestException($e->getMessage());
+			}
+		}
+	}
+
 	// deliver download file if requested
 	if(!empty($_POST['action'])) switch($_POST['action']) {
 		case 'generate-google-signup-url':
