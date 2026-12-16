@@ -757,6 +757,10 @@ return [
 	'no_jobs_in_progress' => 'Aucun téléchargement ou installation en cours',
 	'no_packages_installed' => 'Aucun paquet installé',
 	'no_computer_selected_for_deploy' => 'Veuillez sélectionner un ordinateur cible.',
+	'custom_policies' => 'Paramètres sans modèle',
+	'path' => 'Chemin',
+	'custom_policy_path_key_required' => 'Le chemin et la clé sont obligatoires pour les paramètres sans modèle',
+	'custom_policy_no_colon' => 'Le chemin et la clé des paramètres sans modèle ne doivent pas contenir de deux-points (:)',
 	'package_creation_notes' => '
 		<p>
 			Un paquet consiste en une archive ZIP, qui sera décompressé dans un fichier temporaire. Ensuite une commande (la procédure) est exécutée pour démarrer l\'installation. Les commandes longues doivent être stockées dans un script (.bat or .sh) que vous créez vous-même.

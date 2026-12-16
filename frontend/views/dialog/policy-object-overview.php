@@ -112,24 +112,48 @@ function getPolicyValue($pd) {
 	}
 	return $html.(!empty($pd->incompatible) ? " <img src='img/warning.dyn.svg' title='".LANG('incompatible')."'>" : "");
 }
+function getCustomItemsTable($items) {
+	if(!$items) return '';
+	$html = "<h3>".LANG('custom_policies')."</h3>";
+	$html .= "<table class='list fullwidth margintop'>";
+	$html .= "<thead><tr><th>".LANG('type')."</th><th>".LANG('path')."</th><th>".LANG('key')."</th><th>".LANG('value')."</th></tr></thead>";
+	$html .= "<tbody>";
+	foreach($items as $item) {
+		$html .= "<tr>";
+		$html .= "<td>".htmlspecialchars($item->type)."</td>";
+		$html .= "<td>".htmlspecialchars($item->path)."</td>";
+		$html .= "<td>".htmlspecialchars($item->key)."</td>";
+		$html .= "<td>".htmlspecialchars($item->value)
+			.(!empty($item->incompatible) ? " <img src='img/warning.dyn.svg' title='".LANG('incompatible')."'>" : "")
+			."</td>";
+		$html .= "</tr>";
+	}
+	$html .= "</tbody>";
+	$html .= "</table>";
+	return $html;
+}
 ?>
 
 <h2>Computer</h2>
 <?php $content = getContents(null, Models\PolicyDefinition::CLASS_MACHINE); ?>
-<?php if(empty($content)) { ?>
+<?php $customContent = getCustomItemsTable($db->selectAllPolicyObjectCustomItemByPolicyObject($policyObject->id, Models\PolicyDefinition::CLASS_MACHINE)); ?>
+<?php if(empty($content) && empty($customContent)) { ?>
 	<div class='alert info'><?php echo LANG('no_policies_defined'); ?></div>
 <?php } else { ?>
 	<ul class='tree machine'>
 		<?php echo $content; ?>
 	</ul>
+	<?php echo $customContent; ?>
 <?php } ?>
 
 <h2>Benutzer</h2>
 <?php $content = getContents(null, Models\PolicyDefinition::CLASS_USER); ?>
-<?php if(empty($content)) { ?>
+<?php $customContent = getCustomItemsTable($db->selectAllPolicyObjectCustomItemByPolicyObject($policyObject->id, Models\PolicyDefinition::CLASS_USER)); ?>
+<?php if(empty($content) && empty($customContent)) { ?>
 	<div class='alert info'><?php echo LANG('no_policies_defined'); ?></div>
 <?php } else { ?>
 	<ul class='tree user'>
 		<?php echo $content; ?>
 	</ul>
+	<?php echo $customContent; ?>
 <?php } ?>

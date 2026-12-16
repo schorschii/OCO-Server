@@ -839,6 +839,10 @@ return [
 	'no_jobs_in_progress' => 'No downloads or installations in progress',
 	'no_packages_installed' => 'No package installed',
 	'no_computer_selected_for_deploy' => 'Please select a target computer.',
+	'custom_policies' => 'Settings without template',
+	'path' => 'Path',
+	'custom_policy_path_key_required' => 'Path and key are required for settings without template',
+	'custom_policy_no_colon' => 'Path and key of settings without template must not contain a colon (:)',
 	'package_creation_notes' => '
 		<p>
 			A package consists of a ZIP archive, which is unpacked into a temporary directory when it is made available. Then a command (the procedure) is executed to start the installation. Longer commands should be stored in a script (.bat or .sh) you have written yourself.

@@ -3945,6 +3945,64 @@ class DatabaseController {
 		]);
 		return $this->dbh->lastInsertId();
 	}
+	public function selectAllPolicyObjectCustomItemByPolicyObject($policy_object_id, $class_mask) {
+		$this->stmt = $this->dbh->prepare(
+			'SELECT * FROM policy_object_custom_item WHERE policy_object_id = :policy_object_id AND class & :class_mask ORDER BY id'
+		);
+		$this->stmt->execute([':policy_object_id' => $policy_object_id, ':class_mask' => $class_mask]);
+		return $this->stmt->fetchAll(PDO::FETCH_CLASS, 'Models\PolicyObjectCustomItem');
+	}
+	public function selectAllPolicyObjectCustomItemByComputerGroup($computer_group_id) {
+		$this->stmt = $this->dbh->prepare(
+			'SELECT poci.*, po.name
+			FROM policy_object_custom_item poci
+			INNER JOIN policy_object po ON poci.policy_object_id = po.id
+			INNER JOIN computer_group_policy_object cgpo ON cgpo.policy_object_id = po.id
+			WHERE poci.class & :class_mask
+			AND '.($computer_group_id===null ? 'cgpo.computer_group_id IS NULL' : 'cgpo.computer_group_id = :computer_group_id')
+			.' ORDER BY poci.id'
+		);
+		$params = [':class_mask' => Models\PolicyDefinition::CLASS_MACHINE];
+		if($computer_group_id !== null) $params[':computer_group_id'] = $computer_group_id;
+		$this->stmt->execute($params);
+		return $this->stmt->fetchAll(PDO::FETCH_CLASS, 'Models\PolicyObjectCustomItem');
+	}
+	public function selectAllPolicyObjectCustomItemByDomainUserGroup($domain_user_group_id) {
+		$this->stmt = $this->dbh->prepare(
+			'SELECT poci.*, po.name
+			FROM policy_object_custom_item poci
+			INNER JOIN policy_object po ON poci.policy_object_id = po.id
+			INNER JOIN domain_user_group_policy_object dugpo ON dugpo.policy_object_id = po.id
+			WHERE poci.class & :class_mask
+			AND '.($domain_user_group_id===null ? 'dugpo.domain_user_group_id IS NULL' : 'dugpo.domain_user_group_id = :domain_user_group_id')
+			.' ORDER BY poci.id'
+		);
+		$params = [':class_mask' => Models\PolicyDefinition::CLASS_USER];
+		if($domain_user_group_id !== null) $params[':domain_user_group_id'] = $domain_user_group_id;
+		$this->stmt->execute($params);
+		return $this->stmt->fetchAll(PDO::FETCH_CLASS, 'Models\PolicyObjectCustomItem');
+	}
+	public function deletePolicyObjectCustomItemByPolicyObject($policy_object_id) {
+		$this->stmt = $this->dbh->prepare(
+			'DELETE FROM policy_object_custom_item WHERE policy_object_id = :policy_object_id'
+		);
+		return $this->stmt->execute([':policy_object_id' => $policy_object_id]);
+	}
+	public function insertPolicyObjectCustomItem($policy_object_id, $class, $type, $path, $key, $value) {
+		$this->stmt = $this->dbh->prepare(
+			'INSERT INTO policy_object_custom_item (policy_object_id, class, type, path, `key`, value)
+			VALUES (:policy_object_id, :class, :type, :path, :key, :value)'
+		);
+		$this->stmt->execute([
+			':policy_object_id' => $policy_object_id,
+			':class' => $class,
+			':type' => $type,
+			':path' => $path,
+			':key' => $key,
+			':value' => $value,
+		]);
+		return $this->dbh->lastInsertId();
+	}
 	public function insertComputerGroupPolicyObject($computer_group_id, $policy_object_id) {
 		$this->stmt = $this->dbh->prepare(
 			'INSERT INTO computer_group_policy_object (computer_group_id, policy_object_id) VALUES (:computer_group_id, :policy_object_id)'

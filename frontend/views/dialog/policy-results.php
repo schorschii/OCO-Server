@@ -39,11 +39,39 @@ function getAllPolicyByParentPolicyDefinitionAndPolicyDefinitionGroupAndClass($p
 	global $computerPolicies, $domainUserPolicies;
 	$policies = [];
 	foreach($classMask==Models\PolicyDefinition::CLASS_USER ? $domainUserPolicies : $computerPolicies as $id => $policy) {
+		if($policy instanceof Models\PolicyObjectCustomItem) continue;
 		if($policy->parent_policy_definition_id == $parentPolicyDefinitionId
 		&& $policy->policy_definition_group_id == $groupId)
 			$policies[$id] = $policy;
 	}
 	return $policies;
+}
+function getCustomItemsTable($policies) {
+	$html = '';
+	foreach($policies as $item) {
+		if(!$item instanceof Models\PolicyObjectCustomItem) continue;
+		$html .= "<tr>";
+		$html .= "<td>".htmlspecialchars($item->type)."</td>";
+		$html .= "<td>".htmlspecialchars($item->path)."</td>";
+		$html .= "<td>".htmlspecialchars($item->key)."</td>";
+		$html .= "<td>".htmlspecialchars($item->value)
+			.(!empty($item->incompatible) ? " <img src='img/warning.dyn.svg' title='".LANG('incompatible')."'>" : "")
+			."</td>";
+		$html .= "<td><i>".htmlspecialchars($item->name)."</i></td>";
+		$html .= "</tr>";
+	}
+	if(!$html) return '';
+	return "<h4>".LANG('custom_policies')."</h4>"
+		."<table class='list fullwidth margintop'>"
+		."<thead><tr>"
+		."<th>".LANG('type')."</th>"
+		."<th>".LANG('path')."</th>"
+		."<th>".LANG('key')."</th>"
+		."<th>".LANG('value')."</th>"
+		."<th>".LANG('policy_object')."</th>"
+		."</tr></thead>"
+		."<tbody>".$html."</tbody>"
+		."</table>";
 }
 function translatePolicy($name) {
 	global $translations;
@@ -147,24 +175,28 @@ function getPolicyValue($pd) {
 	<?php if($computer ?? null) { ?>
 		<h3><?php echo htmlspecialchars($computer->hostname); ?></h3>
 		<?php $content = getContents(null, Models\PolicyDefinition::CLASS_MACHINE); ?>
-		<?php if(empty($content)) { ?>
+		<?php $customContent = getCustomItemsTable($computerPolicies); ?>
+		<?php if(empty($content) && empty($customContent)) { ?>
 			<div class='alert info'><?php echo LANG('no_policies_defined'); ?></div>
 		<?php } else { ?>
 			<ul class='tree machine'>
 				<?php echo $content; ?>
 			</ul>
+			<?php echo $customContent; ?>
 		<?php } ?>
 	<?php } ?>
 
 	<?php if($domainUser ?? null) { ?>
 		<h3><?php echo htmlspecialchars($domainUser->displayNameWithUsername()); ?></h3>
 		<?php $content = getContents(null, Models\PolicyDefinition::CLASS_USER); ?>
-		<?php if(empty($content)) { ?>
+		<?php $customContent = getCustomItemsTable($domainUserPolicies); ?>
+		<?php if(empty($content) && empty($customContent)) { ?>
 			<div class='alert info'><?php echo LANG('no_policies_defined'); ?></div>
 		<?php } else { ?>
 			<ul class='tree user'>
 				<?php echo $content; ?>
 			</ul>
+			<?php echo $customContent; ?>
 		<?php } ?>
 	<?php } ?>
 

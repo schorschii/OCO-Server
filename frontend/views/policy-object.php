@@ -135,7 +135,42 @@ function getPolicyInput($pd) {
 	}
 	return $html;
 }
+function getCustomItemRow($item=null) {
+	$html = "<tr>";
+	$html .= "	<td><select name='type' class='fullwidth'>";
+	foreach(array_keys(Models\PolicyObjectCustomItem::TYPE_MANIFESTATIONS) as $type) {
+		$html .= "<option ".(($item && $item->type===$type) ? 'selected' : '').">".htmlspecialchars($type)."</option>";
+	}
+	$html .= "	</select></td>";
+	$html .= "	<td><input type='text' name='path' class='fullwidth' autocomplete='off' value='".htmlspecialchars($item->path??'',ENT_QUOTES)."' /></td>";
+	$html .= "	<td><input type='text' name='key' class='fullwidth' autocomplete='off' value='".htmlspecialchars($item->key??'',ENT_QUOTES)."' /></td>";
+	$html .= "	<td><input type='text' name='value' class='fullwidth' autocomplete='off' value='".htmlspecialchars($item->value??'',ENT_QUOTES)."' /></td>";
+	$html .= "	<td><button name='removeCustomItem' class='small' title='".LANG('remove')."'><img src='img/delete.dyn.svg'></button></td>";
+	$html .= "</tr>";
+	return $html;
+}
+function getCustomItemsTable($classMask, $classPrefix) {
+	global $db, $policyObject;
+	$html = "<table class='fullwidth aligned customPolicies' policy_class='".$classPrefix."'>";
+	$html .= "<thead><tr>";
+	$html .= "	<th style='width:12%'>".LANG('type')."</th>";
+	$html .= "	<th style='width:35%'>".LANG('path')."</th>";
+	$html .= "	<th style='width:20%'>".LANG('key')."</th>";
+	$html .= "	<th>".LANG('value')."</th>";
+	$html .= "	<th style='width:1%'></th>";
+	$html .= "</tr></thead>";
+	$html .= "<tbody>";
+	foreach($db->selectAllPolicyObjectCustomItemByPolicyObject($policyObject->id, $classMask) as $item) {
+		$html .= getCustomItemRow($item);
+	}
+	$html .= "</tbody>";
+	$html .= "</table>";
+	$html .= "<button name='addCustomItem' class='small fullwidth margintop'><img src='img/add.dyn.svg'>&nbsp;".LANG('add')."</button>";
+	return $html;
+}
 ?>
+
+<template id='tmplCustomPolicyRow'><?php echo getCustomItemRow(); ?></template>
 
 <h1><img src='img/policy.dyn.svg'><span id='page-title'><?php echo htmlspecialchars($policyObject->name); ?></span></h1>
 <div class='controls sticky'>
@@ -178,6 +213,17 @@ function getPolicyInput($pd) {
 					<?php echo $content; ?>
 				</ul>
 			<?php } ?>
+
+			<ul class='tree'>
+				<li>
+					<h2><?php echo LANG('custom_policies'); ?></h2>
+					<ul class='subtree'>
+						<li>
+							<?php echo getCustomItemsTable(Models\PolicyDefinition::CLASS_MACHINE, 'machine'); ?>
+						</li>
+					</ul>
+				</li>
+			</ul>
 		</div>
 
 		<div name='user' class='<?php if($tab=='user') echo 'active'; ?>'>
@@ -189,6 +235,17 @@ function getPolicyInput($pd) {
 					<?php echo $content; ?>
 				</ul>
 			<?php } ?>
+
+			<ul class='tree'>
+				<li>
+					<h2><?php echo LANG('custom_policies'); ?></h2>
+					<ul class='subtree'>
+						<li>
+							<?php echo getCustomItemsTable(Models\PolicyDefinition::CLASS_USER, 'user'); ?>
+						</li>
+					</ul>
+				</li>
+			</ul>
 		</div>
 
 		<div name='groups' class='<?php if($tab=='groups') echo 'active'; ?>'>
@@ -266,6 +323,24 @@ for(let i=0; i<configuredCheckBoxes.length; i++) {
 	});
 	configuredCheckBoxes[i].parentNode.setAttribute('sort_key', configuredCheckBoxes[i].checked ? 1 : 0);
 }
+// init custom policy (settings without template) buttons
+function initCustomItemRemoveButton(btn) {
+	btn.addEventListener('click', (e) => {
+		e.preventDefault();
+		btn.closest('tr').remove();
+	});
+}
+tabControlPolicyObject.querySelectorAll('table.customPolicies button[name=removeCustomItem]').forEach(initCustomItemRemoveButton);
+tabControlPolicyObject.querySelectorAll('button[name=addCustomItem]').forEach((btn) => {
+	btn.addEventListener('click', (e) => {
+		e.preventDefault();
+		let tbody = btn.previousElementSibling.querySelector('tbody');
+		let row = tmplCustomPolicyRow.content.firstElementChild.cloneNode(true);
+		initCustomItemRemoveButton(row.querySelector('button[name=removeCustomItem]'));
+		tbody.appendChild(row);
+		row.querySelector('input[name=path]').focus();
+	});
+});
 // init save button
 btnSave.addEventListener('click', (e) => {
 	let policyData = {'edit_policy_object_id':spnPolicyObjectId.innerText};
@@ -302,6 +377,22 @@ btnSave.addEventListener('click', (e) => {
 			}
 		}
 	}
+	// collect custom policies (settings without template)
+	tabControlPolicyObject.querySelectorAll('table.customPolicies').forEach((table) => {
+		let customItems = [];
+		table.querySelectorAll('tbody tr').forEach((row) => {
+			let item = {
+				'type': row.querySelector('select[name=type]').value,
+				'path': row.querySelector('input[name=path]').value,
+				'key': row.querySelector('input[name=key]').value,
+				'value': row.querySelector('input[name=value]').value,
+			};
+			// ignore completely empty rows
+			if(item.path.trim() == '' && item.key.trim() == '' && item.value == '') return;
+			customItems.push(item);
+		});
+		policyData[table.getAttribute('policy_class')+':custom'] = customItems;
+	});
 	// convert arrays to JSON string
 	for(const [key, value] of Object.entries(policyData)) {
 		if(value.constructor === Array || value.constructor === Object)

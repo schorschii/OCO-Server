@@ -32,6 +32,10 @@ class RecursivePolicyCompiler {
 			if(empty($policy->$manifestationType)) $policy->incompatible = true;
 			$policies[':'.$policy->id] = $policy;
 		}
+		foreach($this->db->selectAllPolicyObjectCustomItemByComputerGroup(null) as $policy) {
+			$policy->incompatible = !$policy->isCompatibleWith($manifestationType);
+			$policies[self::getCustomItemKey($policy)] = $policy;
+		}
 		// process computer group assigned policies
 		foreach($this->db->selectAllComputerGroupByComputerId($computer->id) as $cg) {
 			$policies = array_merge(
@@ -52,6 +56,10 @@ class RecursivePolicyCompiler {
 		foreach($this->db->selectAllPolicyObjectItemByDomainUserGroup(null) as $policy) {
 			if(empty($policy->$manifestationType)) $policy->incompatible = true;
 			$policies[':'.$policy->id] = $policy;
+		}
+		foreach($this->db->selectAllPolicyObjectCustomItemByDomainUserGroup(null) as $policy) {
+			$policy->incompatible = !$policy->isCompatibleWith($manifestationType);
+			$policies[self::getCustomItemKey($policy)] = $policy;
 		}
 		// process user group assigned policies
 		foreach($this->db->selectAllDomainUserGroupByDomainUserId($du->id) as $dug) {
@@ -74,10 +82,20 @@ class RecursivePolicyCompiler {
 			if(!$currentGroup instanceof Models\IHierarchicalGroup)
 				throw new \Exception('Group object does not conform to IHierarchicalGroup');
 
-			if($group instanceof Models\ComputerGroup)
+			if($group instanceof Models\ComputerGroup) {
 				$items = $this->db->selectAllPolicyObjectItemByComputerGroup($currentGroupId);
-			elseif($group instanceof Models\DomainUserGroup)
+				$customItems = $this->db->selectAllPolicyObjectCustomItemByComputerGroup($currentGroupId);
+			} elseif($group instanceof Models\DomainUserGroup) {
 				$items = $this->db->selectAllPolicyObjectItemByDomainUserGroup($currentGroupId);
+				$customItems = $this->db->selectAllPolicyObjectCustomItemByDomainUserGroup($currentGroupId);
+			}
+			foreach($customItems as $policy) {
+				$policy->incompatible = !$policy->isCompatibleWith($manifestationType);
+				// do not override policy with policy from a parent group!
+				$key = self::getCustomItemKey($policy);
+				if(!isset($policies[$key]))
+					$policies[$key] = $policy;
+			}
 			foreach($items as $policy) {
 				// check compatibility
 				if(empty($policy->$manifestationType))
@@ -94,10 +112,21 @@ class RecursivePolicyCompiler {
 		return $policies;
 	}
 
+	private static function getCustomItemKey(Models\PolicyObjectCustomItem $item) {
+		// custom items targeting the same setting override each other
+		return 'custom:'.$item->getManifestation();
+	}
+
 	private function compileManifestation(array $policies, string $manifestationType) {
 		$manifestations = [];
 		foreach($policies as $policy) {
-			foreach(explode("\n", $policy->$manifestationType) as $manifestation) {
+			// custom item (setting without template)
+			if($policy instanceof Models\PolicyObjectCustomItem) {
+				if(!$policy->incompatible)
+					$manifestations[$policy->getManifestation()] = $policy->getTypedValue();
+				continue;
+			}
+			foreach(explode("\n", $policy->$manifestationType ?? '') as $manifestation) {
 				if(empty($manifestation)) continue;
 				// determine data type
 				// return as list/dict

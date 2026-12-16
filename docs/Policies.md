@@ -49,6 +49,15 @@ To deploy policies, create a policy object in the OCO web frontend (sidebar "Pol
 
 Then, assign a policy object to a computer group by opening the "Policies" start page again. Select your policy object in the table using the checkbox and click on "Assign" on the bottom. Now, select a computer group.
 
+### Settings Without Template
+If there is no policy template for a setting, you can enter it directly in the table "Settings without template" at the bottom of the "Computer Policies" and "User Policies" tabs of a policy object. Each row consists of:
+- **Type**: `JSON` (Linux, macOS), `DEFAULTS` (macOS) or `REGISTRY` (Windows); rows are only deployed to computers with a matching operating system
+- **Path**: the JSON file path, the macOS preference domain (e.g. `/Library/Preferences/com.google.Chrome`) or the registry key (without `HKLM\` or `HKCU\`)
+- **Key**: the key in the JSON structure, the defaults key or the registry value name
+- **Value**: the value is interpreted as JSON if possible (e.g. `1`, `true`, `["a","b"]`, `{"a":"b"}`), so that the correct data type is written; quote it to force a string (e.g. `"1"`); everything else is used as string
+
+Path and key must not contain a colon (`:`). Settings without template are inherited in the group hierarchy like template-based policies.
+
 Important: policy objects are inherited in the computer group hierarchy. If you have nested computer groups, policies from sub-diretories will override superior policies.
 
 On the managed computers, policies are updated when the agent updates the inventory data. This interval can be adjusted in the OCO settings or manually enforced using the "Force update" button in the computer detail view.

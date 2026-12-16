@@ -2788,8 +2788,38 @@ class CoreLogic {
 		if(empty($policyObject)) throw new NotFoundException();
 		$this->checkPermission($policyObject, PermissionManager::METHOD_WRITE);
 
+		// validate custom items (settings without template) before changing anything
+		$customItems = [];
+		foreach([
+			'machine:custom' => Models\PolicyDefinition::CLASS_MACHINE,
+			'user:custom' => Models\PolicyDefinition::CLASS_USER,
+		] as $param => $class) {
+			if(empty($items[$param])) continue;
+			$decoded = json_decode($items[$param], true);
+			if(!is_array($decoded))
+				throw new InvalidRequestException(LANG('invalid_input'));
+			foreach($decoded as $ci) {
+				if(!is_array($ci)) throw new InvalidRequestException(LANG('invalid_input'));
+				$type = strval($ci['type'] ?? '');
+				$path = trim(strval($ci['path'] ?? ''));
+				$key = trim(strval($ci['key'] ?? ''));
+				$value = strval($ci['value'] ?? '');
+				if(!array_key_exists($type, Models\PolicyObjectCustomItem::TYPE_MANIFESTATIONS))
+					throw new InvalidRequestException(LANG('invalid_input').': '.$type);
+				if($path === '' || ($key === '' && $type !== Models\PolicyObjectCustomItem::TYPE_REGISTRY))
+					throw new InvalidRequestException(LANG('custom_policy_path_key_required'));
+				if(strpos($path, ':') !== false || strpos($key, ':') !== false)
+					throw new InvalidRequestException(LANG('custom_policy_no_colon'));
+				$customItems[] = ['class'=>$class, 'type'=>$type, 'path'=>$path, 'key'=>$key, 'value'=>$value];
+			}
+		}
+
 		$this->db->getDbHandle()->beginTransaction();
 		$this->db->deletePolicyObjectItemByPolicyObject($policyObject->id);
+		$this->db->deletePolicyObjectCustomItemByPolicyObject($policyObject->id);
+		foreach($customItems as $ci) {
+			$this->db->insertPolicyObjectCustomItem($policyObject->id, $ci['class'], $ci['type'], $ci['path'], $ci['key'], $ci['value']);
+		}
 		$logItems = [];
 		foreach($items as $key => $value) {
 			$splitter = explode(':', $key);
@@ -2806,7 +2836,10 @@ class CoreLogic {
 		$this->db->updatePolicyObject($policyObject->id, $policyObject->name, $this->su->id);
 		$this->db->getDbHandle()->commit();
 
-		$this->db->insertLogEntry(Models\Log::LEVEL_INFO, $this->su->username, $id, 'oco.policy_object_item.update', $logItems);
+		$this->db->insertLogEntry(Models\Log::LEVEL_INFO, $this->su->username, $id, 'oco.policy_object_item.update', [
+			'items' => $logItems,
+			'custom_items' => $customItems,
+		]);
 	}
 	public function assignPolicyObjectToComputerGroup($id, $computerGroupId) {
 		$policyObject = $this->db->selectPolicyObject($id);
