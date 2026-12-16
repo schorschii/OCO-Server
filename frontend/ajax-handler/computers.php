@@ -89,6 +89,9 @@ try {
 		die();
 	}
 
+} catch(DeploymentRulePermissionException $e) {
+	header('HTTP/1.1 403 Forbidden');
+	die(htmlspecialchars($e->getMessage()));
 } catch(PermissionException $e) {
 	header('HTTP/1.1 403 Forbidden');
 	die(LANG('permission_denied'));

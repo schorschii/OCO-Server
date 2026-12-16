@@ -690,6 +690,12 @@ class CoreLogic {
 		$this->checkPermission($computerGroup, PermissionManager::METHOD_WRITE);
 
 		if(count($this->db->selectAllComputerByIdAndComputerGroupId($computer->id, $computerGroup->id)) == 0) {
+			// adding a computer to a group targeted by deployment rules deploys the rules' packages to it
+			foreach($this->db->selectAllDeploymentRuleByComputerGroupId($computerGroup->id) as $dr) {
+				$this->assertDeploymentRuleDeployable($dr->name,
+					[$computer], $this->db->selectAllPackageByPackageGroupId($dr->package_group_id)
+				);
+			}
 			$this->db->insertComputerGroupMember($computer->id, $computerGroup->id);
 			$this->db->insertLogEntry(Models\Log::LEVEL_INFO, $this->su->username, $computerGroup->id, 'oco.computer_group.add_member', ['computer_id'=>$computer->id]);
 			$this->db->insertLogEntry(Models\Log::LEVEL_INFO, $this->su->username, $computer->id, 'oco.computer.add_to_group', ['computer_group_id'=>$computerGroup->id]);
@@ -917,6 +923,12 @@ class CoreLogic {
 		$this->checkPermission($packageGroup, PermissionManager::METHOD_WRITE);
 
 		if(count($this->db->selectAllPackageByIdAndPackageGroupId($package->id, $packageGroup->id)) == 0) {
+			// adding a package to a group targeted by deployment rules deploys it to the rules' computers
+			foreach($this->db->selectAllDeploymentRuleByPackageGroupId($packageGroup->id) as $dr) {
+				$this->assertDeploymentRuleDeployable($dr->name,
+					$this->db->selectAllComputerByComputerGroupId($dr->computer_group_id), [$package]
+				);
+			}
 			$this->db->insertPackageGroupMember($package->id, $packageGroup->id);
 			$this->db->insertLogEntry(Models\Log::LEVEL_INFO, $this->su->username, $packageGroup->id, 'oco.package_group.add_member', ['package_id'=>$package->id]);
 			$this->db->insertLogEntry(Models\Log::LEVEL_INFO, $this->su->username, $package->id, 'oco.package.add_to_group', ['package_group_id'=>$packageGroup->id]);
@@ -1079,6 +1091,26 @@ class CoreLogic {
 		$existenceCheck = $this->db->selectAllPackageByPackageFamilyNameAndVersion($package_family->name, $version);
 		if(!empty($existenceCheck) && $existenceCheck[0]->id != $id) {
 			throw new InvalidRequestException(LANG('package_exists_with_version'));
+		}
+
+		// deployment rules copy the current package procedures/payload into their jobs on (re-)evaluation,
+		// so changing these attributes of a package used by a rule is equivalent to deploying it
+		$norm = function($v) { return is_array($v) ? json_encode($v) : (string)$v; };
+		if($tmpFiles !== null
+		|| $norm($packageFamilyId) !== $norm($package->package_family_id)
+		|| $norm($installProcedure) !== $norm($package->install_procedure)
+		|| $norm($installProcedureSuccessReturnCodes) !== $norm($package->install_procedure_success_return_codes)
+		|| intval($installProcedurePostAction) !== intval($package->install_procedure_post_action)
+		|| intval($upgradeBehavior) !== intval($package->upgrade_behavior)
+		|| $norm($uninstallProcedure) !== $norm($package->uninstall_procedure)
+		|| $norm($uninstallProcedureSuccessReturnCodes) !== $norm($package->uninstall_procedure_success_return_codes)
+		|| intval($downloadForUninstall) !== intval($package->download_for_uninstall)
+		|| intval($uninstallProcedurePostAction) !== intval($package->uninstall_procedure_post_action)
+		|| $norm($lineEndings) !== $norm($package->line_endings)
+		|| $norm($compatibleOs) !== $norm($package->compatible_os)
+		|| $norm($compatibleOsVersion) !== $norm($package->compatible_os_version)
+		|| $norm($compatibleArchitecture) !== $norm($package->compatible_architecture)) {
+			$this->assertDeploymentRulesAllowPackageEdit($package, $packageFamilyId);
 		}
 
 		// decide what to do with uploaded files
@@ -1246,6 +1278,10 @@ class CoreLogic {
 		$packageGroup = $this->db->selectPackageGroup($package_group_id);
 		if(empty($packageGroup)) throw new NotFoundException();
 		$this->checkPermission($packageGroup, PermissionManager::METHOD_WRITE);
+		$this->assertDeploymentRuleDeployable($name,
+			$this->db->selectAllComputerByComputerGroupId($computerGroup->id),
+			$this->db->selectAllPackageByPackageGroupId($packageGroup->id)
+		);
 
 		$insertId = $this->db->insertDeploymentRule($name, $notes, $this->su->id, $enabled, $computer_group_id, $package_group_id, $priority);
 		if(!$insertId) throw new Exception(LANG('unknown_error'));
@@ -1279,6 +1315,10 @@ class CoreLogic {
 		$packageGroup = $this->db->selectPackageGroup($package_group_id);
 		if(empty($packageGroup)) throw new NotFoundException();
 		$this->checkPermission($packageGroup, PermissionManager::METHOD_WRITE);
+		$this->assertDeploymentRuleDeployable($name,
+			$this->db->selectAllComputerByComputerGroupId($computerGroup->id),
+			$this->db->selectAllPackageByPackageGroupId($packageGroup->id)
+		);
 
 		$this->db->updateDeploymentRule($dr->id, $name, $notes, $enabled, $computer_group_id, $package_group_id, $priority);
 		$this->db->insertLogEntry(Models\Log::LEVEL_INFO, $this->su->username, $dr->id, 'oco.deployment_rule.update', [
@@ -1305,10 +1345,68 @@ class CoreLogic {
 			|| !CoreLogic::isAttributeCompatible($computer, 'architecture', $package->compatible_architecture)) {
 				continue;
 			}
-			if($job->isFailed()) $jobIds[] = $job->id;
+			if($job->isFailed()) {
+				// renewing a job deploys the package again
+				$this->assertDeploymentRuleDeployable($container->name, [$computer], [$package]);
+				$jobIds[] = $job->id;
+			}
 		}
 		if(!$this->db->updateDynamicJob($jobIds, Models\Job::STATE_WAITING_FOR_AGENT, null/*download_progress*/, null/*return_code*/, ''/*messgae*/))
 			throw new InvalidRequestException(LANG('no_failed_jobs'));
+	}
+	/* A deployment rule turns group membership into jobs. Every change which makes a rule
+	   create (or update) jobs therefore requires deploy permission for all affected computers
+	   and packages, equal to the checks in deploy(). The check uses the permissions of the
+	   user making the change. */
+	private function assertDeploymentRuleDeployable(string $ruleName, array $computers, array $packages) {
+		foreach($packages as $p) {
+			if(!$this->checkPermission($p, PermissionManager::METHOD_DEPLOY, false))
+				throw new DeploymentRulePermissionException(strtr(LANG('deployment_rule_package_deploy_denied'), [
+					'%1' => $ruleName, '%2' => $p->getFullName(),
+				]));
+		}
+		foreach($computers as $c) {
+			if(!$this->checkPermission($c, PermissionManager::METHOD_DEPLOY, false))
+				throw new DeploymentRulePermissionException(strtr(LANG('deployment_rule_computer_deploy_denied'), [
+					'%1' => $ruleName, '%2' => $c->hostname,
+				]));
+		}
+	}
+	private function assertDeploymentRulesAllowPackageEdit(Models\Package $package, $newPackageFamilyId) {
+		$installedOnComputerIds = [];
+		foreach($this->db->selectAllComputerPackageByPackageId($package->id) as $cp) {
+			$installedOnComputerIds[$cp->computer_id] = true;
+		}
+		// rules containing this package: create install jobs for all their computers
+		$rules = [];
+		foreach($this->db->selectAllPackageGroupByPackageId($package->id) as $pg) {
+			foreach($this->db->selectAllDeploymentRuleByPackageGroupId($pg->id) as $dr) {
+				$rules[$dr->id] = ['rule'=>$dr, 'installed_only'=>false];
+			}
+		}
+		// rules containing other packages of the (old or new) family: may create uninstall
+		// jobs (with this package's uninstall procedure) on computers where it is installed
+		if(!empty($installedOnComputerIds)) {
+			foreach(array_unique([intval($package->package_family_id), intval($newPackageFamilyId)]) as $familyId) {
+				foreach($this->db->selectAllPackageByPackageFamilyId($familyId) as $fp) {
+					foreach($this->db->selectAllPackageGroupByPackageId($fp->id) as $pg) {
+						foreach($this->db->selectAllDeploymentRuleByPackageGroupId($pg->id) as $dr) {
+							if(isset($rules[$dr->id])) continue;
+							$rules[$dr->id] = ['rule'=>$dr, 'installed_only'=>true];
+						}
+					}
+				}
+			}
+		}
+		foreach($rules as $entry) {
+			$computers = [];
+			foreach($this->db->selectAllComputerByComputerGroupId($entry['rule']->computer_group_id) as $c) {
+				if($entry['installed_only'] && !isset($installedOnComputerIds[$c->id])) continue;
+				$computers[] = $c;
+			}
+			if($entry['installed_only'] && empty($computers)) continue;
+			$this->assertDeploymentRuleDeployable($entry['rule']->name, $computers, [$package]);
+		}
 	}
 	public function removeDeploymentRule($id) {
 		$dr = $this->db->selectDeploymentRule($id);

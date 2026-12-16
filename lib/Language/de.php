@@ -417,6 +417,8 @@ return [
 	'update_available' => 'Update verfügbar!',
 	'prerelease_note' => '(Vorabversion)',
 	'permission_denied' => 'Zugriff verweigert. Sie besitzen nicht die notwendigen Rechte.',
+	'deployment_rule_computer_deploy_denied' => 'Zugriff verweigert durch Bereitstellungsregel »%1«: Sie dürfen nicht auf den Computer »%2« bereitstellen.',
+	'deployment_rule_package_deploy_denied' => 'Zugriff verweigert durch Bereitstellungsregel »%1«: Sie dürfen das Paket »%2« nicht bereitstellen.',
 	'web_interface_login_not_allowed' => 'Es ist diesem Benutzer nicht gestattet, sich am Web Interface anzumelden',
 	'api_login_not_allowed' => 'Es ist diesem Benutzer nicht gestattet, sich an der API anzumelden',
 	'role' => 'Rolle',

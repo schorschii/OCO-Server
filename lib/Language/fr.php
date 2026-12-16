@@ -417,6 +417,8 @@ return [
 	'update_available' => 'Mise à jour disponible!',
 	'prerelease_note' => '(Préversion)',
 	'permission_denied' => 'Permission refusée. Vous n\'avez pas les droits nécessaires.',
+	'deployment_rule_computer_deploy_denied' => 'Permission refusée par la règle de déploiement »%1« : vous n\'êtes pas autorisé à déployer sur l\'ordinateur »%2«.',
+	'deployment_rule_package_deploy_denied' => 'Permission refusée par la règle de déploiement »%1« : vous n\'êtes pas autorisé à déployer le paquet »%2«.',
 	'web_interface_login_not_allowed' => 'L\'utilisateur n\'est pas autorisé à se connecter à l\'interface web',
 	'api_login_not_allowed' => 'L\'utilisateur n\'est pas autorisé à se connecter à l\'API',
 	'role' => 'Rôle',

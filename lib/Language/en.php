@@ -422,6 +422,8 @@ return [
 	'update_available' => 'Update available!',
 	'prerelease_note' => '(Prerelease)',
 	'permission_denied' => 'Permission denied. You do not have the necessary rights.',
+	'deployment_rule_computer_deploy_denied' => 'Permission denied by deployment rule »%1«: you are not allowed to deploy to computer »%2«.',
+	'deployment_rule_package_deploy_denied' => 'Permission denied by deployment rule »%1«: you are not allowed to deploy package »%2«.',
 	'web_interface_login_not_allowed' => 'User is not allowed to login on the web interface',
 	'api_login_not_allowed' => 'User is not allowed to login on the API',
 	'role' => 'Role',

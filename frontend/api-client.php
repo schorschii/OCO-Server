@@ -333,6 +333,8 @@ function handleJsonRequest($request) {
 
 	} catch(NotFoundException $e) {
 		$response['error'] = ['code'=> -32003, 'message'=>LANG('not_found'), 'data'=>null];
+	} catch(DeploymentRulePermissionException $e) {
+		$response['error'] = ['code'=> -32002, 'message'=>$e->getMessage(), 'data'=>null];
 	} catch(PermissionException $e) {
 		$response['error'] = ['code'=> -32002, 'message'=>LANG('permission_denied'), 'data'=>null];
 	} catch(InvalidRequestException $e) {
