@@ -121,7 +121,8 @@ function getCurrentUrlParameter(param) {
 		if(key == param) return value;
 	}
 }
-function openTab(tabControl, tabName, forceRefresh=false) {
+function switchTab(tabControl, tabName) {
+	// only toggles the visible tab, without touching the page URL
 	var childs = tabControl.querySelectorAll('.tabbuttons > a, .tabcontents > div');
 	for(var i = 0; i < childs.length; i++) {
 		if(childs[i].getAttribute('name') == tabName) {
@@ -138,6 +139,9 @@ function openTab(tabControl, tabName, forceRefresh=false) {
 			childs[i].classList.add('hidden');
 		}
 	}
+}
+function openTab(tabControl, tabName, forceRefresh=false) {
+	switchTab(tabControl, tabName);
 	let refresh = (forceRefresh && getCurrentUrlParameter('tab') != tabName);
 	rewriteUrlContentParameter({'tab':tabName});
 	if(refresh) refreshContent();
@@ -1682,8 +1686,19 @@ function showDialogAssignManagedAppToGroup(ids, editGroupId=null) {
 	});
 	if(editGroupId) params.push({'key':'mobile_device_group_id', 'value':editGroupId});
 	showDialogAjax(editGroupId ? LANG['edit'] : LANG['assign'], 'views/dialog/managed-app-assign.php?'+urlencodeArray(params), DIALOG_BUTTONS_NONE, DIALOG_SIZE_AUTO, function(dialogContainer){
-		dialogContainer.querySelectorAll('button[name=edit_app_config_table]')[0].addEventListener('click', (e)=>{
-			showDialogAppConfigTableEditor(dialogContainer.querySelectorAll('textarea[name=managed_app_config_json]')[0]);
+		let txtManagedAppConfig = dialogContainer.querySelectorAll('input[name=managed_app_config_json]')[0];
+		let btnEditAppConfig = dialogContainer.querySelectorAll('button[name=edit_app_config_table]')[0];
+		let updateConfigValuesCount = function() {
+			let count = 0;
+			try {
+				count = Object.keys(JSON.parse(txtManagedAppConfig.value)).length;
+			} catch(ignored) {} // empty or invalid JSON
+			btnEditAppConfig.querySelectorAll('.configValuesCount')[0].innerText = LANG['x_config_values'].replace('%1', count);
+		};
+		updateConfigValuesCount();
+		txtManagedAppConfig.addEventListener('change', updateConfigValuesCount);
+		btnEditAppConfig.addEventListener('click', (e)=>{
+			showDialogAppConfigTableEditor(txtManagedAppConfig);
 		});
 		dialogContainer.querySelectorAll('button[name=assign]')[0].addEventListener('click', (e)=>{
 			let txtIds = dialogContainer.querySelectorAll('input[name=ids]')[0];
@@ -1693,7 +1708,6 @@ function showDialogAssignManagedAppToGroup(ids, editGroupId=null) {
 			let chkRemoveOnMdmRemove = dialogContainer.querySelectorAll('input[name=remove_on_mdm_remove]')[0];
 			let sltInstallType = dialogContainer.querySelectorAll('select[name=install_type]')[0];
 			let sltManagedAppConfig = dialogContainer.querySelectorAll('select[name=managed_app_config_id]')[0];
-			let txtManagedAppConfig = dialogContainer.querySelectorAll('textarea[name=managed_app_config_json]')[0];
 			let txtEditGroupId = dialogContainer.querySelectorAll('input[name=edit_mobile_device_group_id]')[0];
 			(txtEditGroupId ? editManagedAppAssignment : assignManagedAppToGroup)(
 				dialogContainer,
@@ -1710,25 +1724,32 @@ function showDialogAssignManagedAppToGroup(ids, editGroupId=null) {
 		});
 	});
 }
+const STORAGE_KEY_CONFIG_EDITOR_TAB = 'config-editor-tab';
 function showDialogAppConfigTableEditor(txtConfigJson, mode='dictionary') {
 	// mode "dictionary": JSON object with key-value pairs; mode "array": JSON array (values only)
 	const isArray = (mode == 'array');
-	// parse current JSON from text box
-	let config = isArray ? [] : {};
-	if(txtConfigJson.value.trim() !== '') {
+	// returns null if the text is not valid JSON of the expected type
+	function parseConfig(text) {
+		if(text.trim() === '') return isArray ? [] : {};
+		let config = null;
 		try {
-			config = JSON.parse(txtConfigJson.value);
+			config = JSON.parse(text);
 		} catch(e) {
-			config = null;
+			return null;
 		}
-		if(config === null || typeof config !== 'object' || Array.isArray(config) !== isArray) {
-			emitMessage(LANG['invalid_input'], LANG['json_cannot_be_edited_as_table'], MESSAGE_TYPE_ERROR);
-			return;
-		}
+		if(config === null || typeof config !== 'object' || Array.isArray(config) !== isArray) return null;
+		return config;
+	}
+	function formatConfig(config) {
+		return Object.keys(config).length ? JSON.stringify(config, null, 2) : '';
 	}
 	showDialogAjax(LANG['config_editor'], 'views/dialog/managed-app-config-table.php?mode='+encodeURIComponent(mode), DIALOG_BUTTONS_NONE, DIALOG_SIZE_LARGE, function(dialogContainer){
 		let rowTemplate = dialogContainer.querySelectorAll('template.appConfigRowTemplate')[0];
 		let tbody = dialogContainer.querySelectorAll('tbody.appConfigRows')[0];
+		let tabControl = dialogContainer.querySelectorAll('.tabcontainer')[0];
+		let btnTabTable = tabControl.querySelectorAll('.tabbuttons > a[name=table]')[0];
+		let btnTabRaw = tabControl.querySelectorAll('.tabbuttons > a[name=raw]')[0];
+		let txtRaw = tabControl.querySelectorAll('textarea[name=raw_json]')[0];
 		function addRow(key='', type='string', strValue='') {
 			let tr = rowTemplate.content.firstElementChild.cloneNode(true);
 			let txtKey = tr.querySelectorAll('input[name=key]')[0];
@@ -1759,25 +1780,26 @@ function showDialogAppConfigTableEditor(txtConfigJson, mode='dictionary') {
 		function focusRow(tr) {
 			tr.querySelectorAll('input[name=key], select[name=type]')[0].focus();
 		}
-		// fill table with current config
-		for(const [key, value] of Object.entries(config)) {
-			let type = 'dictionary';
-			let strValue = JSON.stringify(value);
-			if(typeof value === 'string') { type = 'string'; strValue = value; }
-			else if(typeof value === 'boolean') type = 'boolean';
-			else if(typeof value === 'number') type = Number.isInteger(value) ? 'integer' : 'real';
-			else if(Array.isArray(value)) type = 'array';
-			addRow(key, type, strValue);
+		function fillTable(config) {
+			tbody.innerHTML = '';
+			for(const [key, value] of Object.entries(config)) {
+				let type = 'dictionary';
+				let strValue = JSON.stringify(value);
+				if(typeof value === 'string') { type = 'string'; strValue = value; }
+				else if(typeof value === 'boolean') type = 'boolean';
+				else if(typeof value === 'number') type = Number.isInteger(value) ? 'integer' : 'real';
+				else if(Array.isArray(value)) type = 'array';
+				addRow(key, type, strValue);
+			}
+			if(Object.keys(config).length == 0) addRow();
 		}
-		if(Object.keys(config).length == 0) addRow();
-		focusRow(tbody.querySelectorAll('tr')[0]);
 
 		dialogContainer.querySelectorAll('button[name=add_row]')[0].addEventListener('click', function() {
 			focusRow(addRow());
 		});
 
-		// convert table back to JSON
-		dialogContainer.querySelectorAll('button[name=apply]')[0].addEventListener('click', function() {
+		// convert table back to config, returns null (and displays a message) on invalid input
+		function readTable() {
 			let newConfig = isArray ? [] : {};
 			let error = null;
 			for(const tr of tbody.querySelectorAll('tr')) {
@@ -1823,15 +1845,69 @@ function showDialogAppConfigTableEditor(txtConfigJson, mode='dictionary') {
 			if(error) {
 				error[0].focus();
 				emitMessage(error[1], '', MESSAGE_TYPE_ERROR);
-				return;
+				return null;
 			}
-			if(txtConfigJson.tagName == 'TEXTAREA') {
-				// top level: pretty print, empty table clears the config
-				txtConfigJson.value = Object.keys(newConfig).length ? JSON.stringify(newConfig, null, 2) : '';
+			return newConfig;
+		}
+		// convert raw text to config, returns null (and displays a message) on invalid input
+		function readRaw() {
+			let newConfig = parseConfig(txtRaw.value);
+			if(newConfig === null) {
+				txtRaw.focus();
+				emitMessage(LANG['invalid_input'], LANG['json_not_of_expected_type'], MESSAGE_TYPE_ERROR);
+			}
+			return newConfig;
+		}
+		function isRawActive() {
+			return btnTabRaw.classList.contains('active');
+		}
+
+		// transfer the current content when switching tabs, stay on the tab if it is invalid
+		btnTabTable.addEventListener('click', function(e) {
+			e.preventDefault();
+			if(!isRawActive()) return;
+			let newConfig = readRaw();
+			if(newConfig === null) return;
+			fillTable(newConfig);
+			switchTab(tabControl, 'table');
+			localStorage.setItem(STORAGE_KEY_CONFIG_EDITOR_TAB, 'table');
+			focusRow(tbody.querySelectorAll('tr')[0]);
+		});
+		btnTabRaw.addEventListener('click', function(e) {
+			e.preventDefault();
+			if(isRawActive()) return;
+			let newConfig = readTable();
+			if(newConfig === null) return;
+			txtRaw.value = formatConfig(newConfig);
+			switchTab(tabControl, 'raw');
+			localStorage.setItem(STORAGE_KEY_CONFIG_EDITOR_TAB, 'raw');
+			txtRaw.focus();
+		});
+
+		// load current JSON from input and open the last used tab
+		// (invalid JSON can only be corrected in the raw editor)
+		let config = parseConfig(txtConfigJson.value);
+		if(config === null || localStorage.getItem(STORAGE_KEY_CONFIG_EDITOR_TAB) === 'raw') {
+			txtRaw.value = config === null ? txtConfigJson.value : formatConfig(config);
+			switchTab(tabControl, 'raw');
+			txtRaw.focus();
+		} else {
+			fillTable(config);
+			focusRow(tbody.querySelectorAll('tr')[0]);
+		}
+
+		dialogContainer.querySelectorAll('button[name=apply]')[0].addEventListener('click', function() {
+			let newConfig = isRawActive() ? readRaw() : readTable();
+			if(newConfig === null) return;
+			if(txtConfigJson.type == 'hidden') {
+				// top level: pretty print, empty config clears the value
+				txtConfigJson.value = formatConfig(newConfig);
 			} else {
 				// nested value in parent table row
 				txtConfigJson.value = JSON.stringify(newConfig);
 			}
+			// programmatic value changes do not fire events by themselves
+			txtConfigJson.dispatchEvent(new Event('change'));
 			dialogContainer.close();
 		});
 	});

@@ -47,22 +47,33 @@ $valueTypes = [
 </template>
 
 <div class='dialogStretch'>
-	<div style='overflow-y:auto'>
-		<table class='fullwidth aligned'>
-			<thead>
-				<tr>
-					<?php if(!$isArray) { ?>
-					<th style='width:35%'><?php echo LANG('key'); ?></th>
-					<?php } ?>
-					<th style='width:20%'><?php echo LANG('value_type'); ?></th>
-					<th><?php echo LANG('value'); ?></th>
-					<th style='width:1%'></th>
-				</tr>
-			</thead>
-			<tbody class='appConfigRows'>
-			</tbody>
-		</table>
-		<button name='add_row' class='small'><img src='img/add.dyn.svg'>&nbsp;<?php echo LANG('add'); ?></button>
+	<div class='tabcontainer'>
+		<div class='tabbuttons marginbottom'>
+			<a href='#' name='table' class='active'><?php echo LANG('graphical_editor'); ?></a>
+			<a href='#' name='raw'><?php echo LANG('json'); ?></a>
+		</div>
+		<div class='tabcontents'>
+			<div name='table' class='active'>
+				<table class='fullwidth aligned'>
+					<thead>
+						<tr>
+							<?php if(!$isArray) { ?>
+							<th style='width:35%'><?php echo LANG('key'); ?></th>
+							<?php } ?>
+							<th style='width:20%'><?php echo LANG('value_type'); ?></th>
+							<th><?php echo LANG('value'); ?></th>
+							<th style='width:1%'></th>
+						</tr>
+					</thead>
+					<tbody class='appConfigRows'>
+					</tbody>
+				</table>
+				<button name='add_row' class='small'><img src='img/add.dyn.svg'>&nbsp;<?php echo LANG('add'); ?></button>
+			</div>
+			<div name='raw'>
+				<textarea name='raw_json' class='fullwidth fullheight monospace' autocomplete='off' spellcheck='false'></textarea>
+			</div>
+		</div>
 	</div>
 
 	<div class='controls right'>

@@ -89,7 +89,7 @@ try {
 	<?php } ?>
 	<?php if($configs) { ?>
 	<tr>
-		<th><?php echo LANG('app_config'); ?></th>
+		<th><?php echo LANG('app_config_template'); ?></th>
 		<td>
 			<select name='managed_app_config_id' class='fullwidth'>
 				<option value=''>-</option>
@@ -101,10 +101,10 @@ try {
 	</tr>
 	<?php } ?>
 	<tr>
-		<th><?php echo LANG('app_config_json'); ?></th>
-		<td class='fileinputwithbutton'>
-			<textarea name='managed_app_config_json' class='fullwidth' placeholder='<?php echo LANG('optional_hint'); ?>'><?php if($assignment) echo htmlspecialchars($assignment->config ?? ''); ?></textarea>
-			<button name='edit_app_config_table' class='small' title='<?php echo LANG('edit_as_table'); ?>'><img src='img/list.dyn.svg'></button>
+		<th><?php echo LANG('app_config'); ?></th>
+		<td>
+			<input type='hidden' name='managed_app_config_json' value='<?php if($assignment) echo htmlspecialchars($assignment->config ?? '',ENT_QUOTES); ?>'></input>
+			<button name='edit_app_config_table' class='fullwidth'><img src='img/list.dyn.svg'>&nbsp;<span class='configValuesCount'></span></button>
 		</td>
 	</tr>
 </table>
