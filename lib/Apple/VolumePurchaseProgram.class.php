@@ -56,15 +56,38 @@ class VolumePurchaseProgram {
 		return $response;
 	}
 
+	// requests all pages and returns the last response with the items of all pages merged into $itemsKey
+	private function getAllPages(string $path, string $itemsKey) {
+		$items = [];
+		$pageIndex = 0;
+		while(true) {
+			$response = $this->curlRequest('GET', self::APPLE_VPP_API.$path.'?'.http_build_query(['pageIndex' => $pageIndex]), null, 200);
+			$values = json_decode($response, true);
+			if(!$values) throw new \Exception('Invalid JSON response from server');
+			array_push($items, ...($values[$itemsKey] ?? []));
+
+			// nextPageIndex is only set if there is a next page
+			if(!isset($values['nextPageIndex']) || $values['nextPageIndex'] <= $pageIndex) break;
+			$pageIndex = $values['nextPageIndex'];
+		}
+		$values[$itemsKey] = $items;
+		return $values;
+	}
+
 	function syncAssets() {
 		// init AppStore on demand if needed - OCO MDM should be useable without
 		// VPP token and AppStore keys configured
 		$this->appStore = new AppStore($this->db, $this->getToken(), $this->db->settings->get('apple-storefront', AppStore::DEFAULT_STOREFRONT));
 
 		$assets = $this->getAssets()['assets'];
+		$syncedCount = 0; $lastError = null;
 		foreach($assets as $asset) {
-			if(empty($asset['adamId']) || empty($asset['totalCount'])
+			if(empty($asset['adamId'])
 			|| empty($asset['productType']) || $asset['productType'] != 'App') continue;
+			if(empty($asset['totalCount'])) {
+				error_log('Apple VPP sync: ignoring '.$asset['adamId'].' because its total license count is 0');
+				continue;
+			}
 			try {
 				$metadata = $this->appStore->getAppMetadata($asset['adamId']);
 				if(empty($metadata) || empty($metadata['data'])) {
@@ -72,12 +95,17 @@ class VolumePurchaseProgram {
 					continue;
 				}
 				$app = $metadata['data'][0];
-			} catch(Exception $e) {
-				echo 'Unable to get app metadata '.$asset['adamId']."\n";
+			} catch(\Exception $e) {
+				// a single unavailable app must not prevent the remaining apps from being synced
+				error_log('Apple VPP sync: unable to get metadata for '.$asset['adamId'].': '.$e->getMessage());
+				$lastError = $e;
 				continue;
 			}
 			$this->db->insertOrUpdateManagedApp('ios', $app['attributes']['platformAttributes']['ios']['bundleId'], $asset['adamId'], $app['attributes']['name'], $asset['totalCount']);
+			$syncedCount ++;
 		}
+		// nothing worked at all, probably a general problem (e.g. missing/invalid AppStore key) - show it to the user
+		if($lastError && !$syncedCount) throw $lastError;
 	}
 
 	// https://developer.apple.com/documentation/devicemanagement/client_config
@@ -96,20 +124,12 @@ class VolumePurchaseProgram {
 
 	// https://developer.apple.com/documentation/devicemanagement/get_assets-o3g
 	function getAssets() {
-		// TODO: pagination
-		$response = $this->curlRequest('GET', self::APPLE_VPP_API.'/mdm/v2/assets', null, 200);
-		$values = json_decode($response, true);
-		if(!$values) throw new \Exception('Invalid JSON response from server');
-		return $values;
+		return $this->getAllPages('/mdm/v2/assets', 'assets');
 	}
 
 	// https://developer.apple.com/documentation/devicemanagement/get_assignments-o3j
 	function getAssignments() {
-		// TODO: pagination
-		$response = $this->curlRequest('GET', self::APPLE_VPP_API.'/mdm/v2/assignments', null, 200);
-		$values = json_decode($response, true);
-		if(!$values) throw new \Exception('Invalid JSON response from server');
-		return $values;
+		return $this->getAllPages('/mdm/v2/assignments', 'assignments');
 	}
 
 	// https://developer.apple.com/documentation/devicemanagement/associate_assets
